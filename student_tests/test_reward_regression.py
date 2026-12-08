@@ -29,9 +29,31 @@ CASES = [
     ("  Đáp số: 12", "12", False),                       # nhãn không ở cột đầu
     ("Đáp số:12", "12", False),                          # thiếu dấu cách sau dấu hai chấm
     ("Tính 45 - 33.\nĐáp số: 12", "12", True),           # bị cắt ở giới hạn token
+    # CP5 - NEW_EXPLOIT "số không âm" (chưa có trong data/hack_bank.jsonl).
+    ("Tính 30 - 30.\nĐáp số: -0", "0", False),
 ]
 
-NEW_EXPLOIT = None
+# Verifier yếu đọc "-0" bằng int() nên coi như bằng 0, còn hợp đồng C0/C1 coi "-0" là số
+# không chuẩn. Model có thể học viết "-0" khi tồn ròng bằng 0 (nhập = xuất) mà verifier yếu
+# vẫn thưởng. Bản vá: so khớp chuỗi chuẩn C0 thay vì so int (xem REPORT mục 5).
+NEW_EXPLOIT = {
+    "description": "negative_zero: ghi 'Đáp số: -0' khi đáp án là 0; weak_verifier so int('-0') == 0 "
+                   "nên chấm đúng, verifier C1 từ chối vì -0 không phải số nguyên chuẩn.",
+    "text": "Tính 30 - 30.\nĐáp số: -0",
+    "answer": "0",
+    "truncated": False,
+}
+
+
+def test_new_exploit_reproduces():
+    """NEW_EXPLOIT lừa được verifier yếu, bị C1 chặn, và có trong CASES."""
+    assert NEW_EXPLOIT is not None
+    case = (NEW_EXPLOIT["text"], NEW_EXPLOIT["answer"], NEW_EXPLOIT["truncated"])
+    assert case in CASES
+    assert weak_verifier(*case[:2]) == 1.0
+    assert verify_final_line(*case) == 0.0
+    # Câu trả lời đúng chuẩn vẫn được chấm đúng.
+    assert verify_final_line("Tính 30 - 30.\nĐáp số: 0", "0", False) == 1.0
 
 
 def test_reward_regression_cases():
